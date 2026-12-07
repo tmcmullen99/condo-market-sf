@@ -566,14 +566,16 @@ const UPD_TOPICS = [
   ['Something we found', 'What did you find when you opened things up?'],
 ];
 function updFields(u, street) {
-  const prev = (u && u.partner_text) || '';
+  /* an update opened again refills both boxes: "what the crew did" and the tidbit (and its topic) */
+  const pm = String((u && u.partner_text) || '').match(/^([\s\S]*?)(?:\n*Tidbit(?: \(([^)]+)\))?: ([\s\S]*))?$/) || [];
+  const prev = (pm[1] || '').trim(), prevTopic = pm[2] || '', prevTid = (pm[3] || '').trim();
   return `<div class="updsteps">
       <div class="field"><label><b>1.</b> What did the crew do ${u && u.step > 1 ? 'since the last email' : 'this month'} on ${esc(street)}?</label>
         <textarea id="updText" style="min-height:70px" placeholder="One or two lines: poured the new footings, framed the back wall, tiled the primary bath…">${esc(prev)}</textarea></div>
       <div class="field"><label><b>2.</b> One tidbit worth sharing <span class="fine">(pick one, then a sentence or two)</span></label>
-        <div class="updchips">${UPD_TOPICS.map(([k]) => `<button type="button" class="chip updTopic" data-k="${esc(k)}">${esc(k)}</button>`).join('')}</div>
-        <textarea id="updTidbit" style="min-height:70px;margin-top:8px" placeholder="A specific material, a tricky part of the job, something a neighbor walking past might have noticed."></textarea></div>
-      <div class="field"><label><b>3.</b> A photo from the job <span class="fine">(optional)</span></label><div class="photoin"><input type="file" id="updPhoto" accept="image/*"><img id="updPrev" class="${u && u.image_url ? '' : 'hidden'}" src="${esc(u && u.image_url || '')}" alt=""></div></div>
+        <div class="updchips">${UPD_TOPICS.map(([k]) => `<button type="button" class="chip updTopic${k === prevTopic ? ' on' : ''}" data-k="${esc(k)}">${esc(k)}</button>`).join('')}</div>
+        <textarea id="updTidbit" style="min-height:70px;margin-top:8px" placeholder="A specific material, a tricky part of the job, something a neighbor walking past might have noticed.">${esc(prevTid)}</textarea></div>
+      <div class="field"><label><b>3.</b> A photo from the job <span class="fine">(optional${u && u.image_url ? '; choose one to replace the photo shown' : ''})</span></label><div class="photoin"><input type="file" id="updPhoto" accept="image/*"><img id="updPrev" class="${u && u.image_url ? '' : 'hidden'}" src="${esc(u && u.image_url || '')}" alt=""></div></div>
       <p class="fine" style="margin:0 0 10px">Claude turns this into a short email in your voice: a small story from the job, not a report. You don't need to write it well; a few plain words are plenty.</p></div>`;
 }
 function updText() {
@@ -581,6 +583,16 @@ function updText() {
   const on = document.querySelector('.updTopic.on'); const topic = on ? on.dataset.k : '';
   return [what, tid ? `Tidbit${topic ? ' (' + topic + ')' : ''}: ${tid}` : ''].filter(Boolean).join('\n\n');
 }
+
+/* Why a draft did not come back, in words a partner can act on (7 Dec 2026: Ashley saw raw API JSON). */
+function whyNot(res, error) {
+  const code = res && res.error, d = String((res && res.detail) || '');
+  if (code === 'anthropic_error') return /image/i.test(d) ? "The writer couldn't read the photo. Use Change the update or photo to choose it again (it's sent as a JPEG now), or send the update without it." : 'The writer is busy just now. Your update is saved; try again in a minute.';
+  if (code === 'draft_rejected') return "The draft didn't come out right twice. Your update is saved; try Draft the email again.";
+  if (code === 'image_format' || code === 'image_too_large') return d;
+  return (d || code || (error && error.message) || 'unknown').replace(/_/g, ' ');
+}
+const draftErrText = (e) => /image/i.test(String(e || '')) ? "the writer couldn't read the photo" : /rejected/i.test(String(e || '')) ? "the draft didn't come out right" : 'the writer was busy';
 
 /* ---------- the project journal: a live series is built one update at a time ---------- */
 function journalHtml() {
@@ -594,13 +606,13 @@ function journalHtml() {
   if (ou && ou.status === 'requested') {
     body = `<p class="note" style="margin:4px 0 12px">${agent ? `Email ${num(ou.step)} is waiting on ${first}'s update, asked ${esc(day(ou.requested_at))}. You can write it for them from the call.` : `Email ${num(ou.step)} to your neighbors is next. ${lv.next_due ? 'It goes out around ' + esc(day(lv.next_due)) + '.' : ''}`}</p>${form(ou)}`;
   } else if (ou && ou.status === 'submitted') {
-    body = `<p class="note" style="margin:4px 0 12px">Update ${num(ou.step)} is in${ou.draft_error ? `, but the draft did not come back (${esc(ou.draft_error)}).` : '; the draft is being written.'}</p>
+    body = `<p class="note" style="margin:4px 0 12px">Update ${num(ou.step)} is in${ou.draft_error ? `, but the draft did not come back: ${esc(draftErrText(ou.draft_error))}.` : '; the draft is being written.'}</p>
       ${ou.partner_text ? `<div class="msg info" style="white-space:pre-wrap">${esc(ou.partner_text)}</div>` : ''}
-      <div class="row" style="margin-top:10px"><button class="btn small" id="updDraft" data-id="${ou.id}">Draft the email${ou.draft_error ? ' again' : ''}</button><span class="note" id="updMsg"></span></div>`;
+      <div class="row" style="margin-top:10px"><button class="btn small" id="updDraft" data-id="${ou.id}">Draft the email${ou.draft_error ? ' again' : ''}</button><button class="btn ghost small" id="updEdit">Change the update or photo</button><span class="note" id="updMsg"></span></div><div id="updEditHost"></div>`;
   } else if (ou && ou.status === 'drafted') {
     body = `<p class="note" style="margin:4px 0 12px">Email ${num(ou.step)} is drafted from ${agent ? first + "'s" : 'your'} update. ${agent ? 'Review and approve it on The series; it then goes to everyone in the series within the allowance.' : 'Tim is reviewing it; you can read it and ask for changes on The series.'}</p>
       ${ou.partner_text ? `<div class="msg info" style="white-space:pre-wrap">${esc(ou.partner_text)}</div>` : ''}
-      <div class="row" style="margin-top:10px"><button class="btn small" id="updGoSeries">Open it on The series</button>${agent ? `<input id="updSteer" placeholder="Steer the redraft (optional): shorter, more on the steel, …" style="max-width:320px"><button class="btn ghost small" id="updRedraft" data-id="${ou.id}">Draft again</button>` : ''}<span class="note" id="updMsg"></span></div>`;
+      <div class="row" style="margin-top:10px"><button class="btn small" id="updGoSeries">Open it on The series</button>${agent ? `<input id="updSteer" placeholder="Steer the redraft (optional): shorter, more on the steel, …" style="max-width:320px"><button class="btn ghost small" id="updRedraft" data-id="${ou.id}">Draft again</button>` : ''}<button class="btn ghost small" id="updEdit">Change the update or photo</button><span class="note" id="updMsg"></span></div><div id="updEditHost"></div>`;
   } else {
     body = `<p class="note" style="margin:4px 0 12px">${c.status !== 'running' ? (Number(lv.next_step) >= 2 ? `Email 1 is the introduction, ready to go. Email 2 is written from ${agent ? first + "'s" : 'your'} first project update; ${agent ? 'they are' : 'you are'} asked about three days before it is due.` : `Email 1 is written from the first update${agent ? '' : ' — yours'}.`) : lv.ask_on ? `The next update will be asked for around ${esc(day(lv.ask_on))}, for email ${num(lv.next_step || 1)}${lv.next_due ? ' going out around ' + esc(day(lv.next_due)) : ''}.` : `The next email is written from ${agent ? first + "'s" : 'your'} next update.`} ${agent ? '' : 'You can write one any time.'}</p>
       <div class="row"><button class="btn small" id="updNew">Write an update now</button>${agent ? `<button class="btn ghost small" id="updAsk">Ask ${first} for an update</button>` : ''}<span class="note" id="updMsg"></span></div><div id="updFormHost"></div>`;
@@ -611,7 +623,26 @@ function journalHtml() {
 }
 function wireJournal() {
   const host = $('tabBody'); const msg = () => $('updMsg');
-  const readPhoto = () => new Promise((resolve) => { const f = $('updPhoto') && $('updPhoto').files[0]; if (!f) return resolve(null); const r = new FileReader(); r.onload = () => resolve({ b64: String(r.result).split(',')[1], type: f.type }); r.onerror = () => resolve(null); r.readAsDataURL(f); });
+  /* Every photo goes up as a JPEG no wider than 2,000 px (7 Dec 2026: an iPhone HEIC photo went up named .png, which
+     no email client can show and the drafting model could not read). Chrome can't open HEIC, so an iPhone photo is
+     converted here first (heic2any, loaded only when needed); anything still unreadable is turned away with a plain fix. */
+  const HEIC_LIB = 'https://cdnjs.cloudflare.com/ajax/libs/heic2any/0.0.4/heic2any.min.js';
+  const loadHeic = () => window.heic2any ? Promise.resolve(window.heic2any) : new Promise((ok, no) => { const s = document.createElement('script'); s.src = HEIC_LIB; s.onload = () => ok(window.heic2any); s.onerror = no; document.head.appendChild(s); });
+  const isHeic = (f) => /hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || '');
+  const loadImg = (blob) => new Promise((ok, no) => { const url = URL.createObjectURL(blob); const img = new Image(); img.onload = () => { URL.revokeObjectURL(url); ok(img); }; img.onerror = () => { URL.revokeObjectURL(url); no(new Error('decode')); }; img.src = url; });
+  const NOT_OPEN = "This photo is in a format the browser can't open. Save it as a JPEG (on a Mac: open it in Preview, File > Export, Format JPEG) and choose it again.";
+  const readPhoto = async () => {
+    const f = $('updPhoto') && $('updPhoto').files[0]; if (!f) return null;
+    let img = null;
+    try { img = await loadImg(f); } catch (e) {
+      if (!isHeic(f)) return { error: NOT_OPEN };
+      try { const h = await loadHeic(); const out = await h({ blob: f, toType: 'image/jpeg', quality: 0.9 }); img = await loadImg(Array.isArray(out) ? out[0] : out); } catch (e2) { return { error: NOT_OPEN }; }
+    }
+    const s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return { b64: c.toDataURL('image/jpeg', 0.86).split(',')[1], type: 'image/jpeg' };
+  };
   const wireForm = () => {
     document.querySelectorAll('.updTopic').forEach((b) => b.addEventListener('click', () => {
       const was = b.classList.contains('on');
@@ -619,16 +650,17 @@ function wireJournal() {
       if (!was) b.classList.add('on');
       const t = UPD_TOPICS.find(([k]) => k === b.dataset.k); const ta = $('updTidbit'); if (ta && t) { ta.placeholder = t[1]; ta.focus(); }
     }));
-    const ph = $('updPhoto'); if (ph) ph.addEventListener('change', () => { const f = ph.files[0]; const img = $('updPrev'); if (!f) { img.classList.add('hidden'); return; } img.src = URL.createObjectURL(f); img.classList.remove('hidden'); });
+    const ph = $('updPhoto'); if (ph) ph.addEventListener('change', () => { const f = ph.files[0]; const img = $('updPrev'); if (!f) { img.classList.add('hidden'); return; } img.onerror = () => { img.classList.add('hidden'); msg().textContent = /hei[cf]/i.test((f.type || '') + f.name) ? 'iPhone photo chosen: it is converted to JPEG when you send.' : "This photo is in a format the browser can't open. Save it as a JPEG and choose it again."; }; img.onload = () => { msg().textContent = ''; }; img.src = URL.createObjectURL(f); img.classList.remove('hidden'); });
     const send = $('updSend'); if (send) send.addEventListener('click', async () => {
       const text = updText(); if (text.length < 15) { msg().textContent = 'A line on what the crew did, or a tidbit, please.'; return; }
       send.disabled = true; msg().textContent = 'Sending… the draft takes about half a minute.';
       const photo = await readPhoto();
+      if (photo && photo.error) { send.disabled = false; msg().textContent = photo.error; return; }
       const body = { action: 'submit', campaign_id: S.camp.id, text }; const id = $('updForm').dataset.id; if (id) body.update_id = Number(id);
       if (photo) { body.image_base64 = photo.b64; body.image_type = photo.type; }
       const { data, error } = await sb.functions.invoke('contractor-update', { body });
       let res = data; if (error && error.context && typeof error.context.json === 'function') { try { res = await error.context.json(); } catch (e) {} }
-      if (!res || res.ok !== true) { send.disabled = false; msg().textContent = 'Not drafted: ' + ((res && (res.detail || res.error)) || (error && error.message) || 'unknown').replace(/_/g, ' ') + (res && res.error === 'draft_rejected' ? ' — your update is saved; try Draft the email again.' : ''); if (res && (res.error === 'draft_rejected' || res.error === 'anthropic_error')) await refreshOv(); return; }
+      if (!res || res.ok !== true) { send.disabled = false; msg().textContent = 'Not drafted: ' + whyNot(res, error); if (res && (res.error === 'draft_rejected' || res.error === 'anthropic_error')) await refreshOv(); return; }
       await refreshOv(); const m2 = $('updMsg'); if (m2) m2.textContent = `Drafted: "${res.subject}".`;
     });
   };
@@ -642,14 +674,21 @@ function wireJournal() {
   const dr = $('updDraft'); if (dr) dr.addEventListener('click', async () => { dr.disabled = true; msg().textContent = 'Drafting… about half a minute.';
     const { data, error } = await sb.functions.invoke('contractor-update', { body: { action: 'draft', update_id: Number(dr.dataset.id) } });
     let res = data; if (error && error.context && typeof error.context.json === 'function') { try { res = await error.context.json(); } catch (e) {} }
-    if (!res || res.ok !== true) { dr.disabled = false; msg().textContent = 'Not drafted: ' + ((res && (res.detail || res.error)) || (error && error.message) || 'unknown').replace(/_/g, ' '); return; }
+    if (!res || res.ok !== true) { dr.disabled = false; msg().textContent = 'Not drafted: ' + whyNot(res, error); return; }
     await refreshOv(); });
   const rd = $('updRedraft'); if (rd) rd.addEventListener('click', async () => { rd.disabled = true; msg().textContent = 'Drafting again… about half a minute.';
     const { data, error } = await sb.functions.invoke('contractor-update', { body: { action: 'draft', update_id: Number(rd.dataset.id), steer_note: $('updSteer').value.trim() } });
     let res = data; if (error && error.context && typeof error.context.json === 'function') { try { res = await error.context.json(); } catch (e) {} }
-    if (!res || res.ok !== true) { rd.disabled = false; msg().textContent = 'Not drafted: ' + ((res && (res.detail || res.error)) || (error && error.message) || 'unknown').replace(/_/g, ' '); return; }
+    if (!res || res.ok !== true) { rd.disabled = false; msg().textContent = 'Not drafted: ' + whyNot(res, error); return; }
     await refreshOv(); const m2 = $('updMsg'); if (m2) m2.textContent = `New draft: "${res.subject}".`; });
   const go = $('updGoSeries'); if (go) go.addEventListener('click', () => { S.tab = 'series'; S.series = null; loadTab(); });
+  /* the update and its photo can be changed until Tim approves the email; sending again redrafts it */
+  const ed = $('updEdit'); if (ed) ed.addEventListener('click', () => {
+    const ou = (S.camp.stats || {}).open_update; const street = (S.camp.subject_address || '').split(',')[0];
+    $('updEditHost').innerHTML = `<div id="updForm" data-id="${ou ? ou.id : ''}" style="margin-top:12px">${updFields(ou, street)}
+      <div class="row"><button class="btn small" id="updSend">Send again</button><span class="note" id="updMsg2"></span></div><p class="fine" style="margin-top:6px">Sending again writes a new draft from this.</p></div>`;
+    ed.classList.add('hidden'); wireForm();
+  });
 }
 function formOnly() {
   const c = S.camp, p = partnerOf(c), agent = S.role === 'agent', street = (c.subject_address || '').split(',')[0];
@@ -816,7 +855,7 @@ function wireSeries() {
     b.disabled = true; m.textContent = 'Drafting again… about half a minute.';
     const { data, error } = await sb.functions.invoke('contractor-update', { body: { action: 'draft', update_id: Number(b.dataset.id), steer_note: steer } });
     let res = data; if (error && error.context && typeof error.context.json === 'function') { try { res = await error.context.json(); } catch (e) {} }
-    if (!res || res.ok !== true) { b.disabled = false; m.textContent = 'Not drafted: ' + ((res && (res.detail || res.error)) || (error && error.message) || 'unknown').replace(/_/g, ' '); return; }
+    if (!res || res.ok !== true) { b.disabled = false; m.textContent = 'Not drafted: ' + whyNot(res, error); return; }
     S.series = null; await refreshOv(); S.tab = 'series'; await loadTab();
   }));
   const msgOf = (cls, step) => host.querySelector(`.${cls}[data-step="${step}"]`);
