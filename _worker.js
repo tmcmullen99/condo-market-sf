@@ -3913,7 +3913,22 @@ async function __renderPage(request, env, reqUrl, reqPath) {
       const h = new Headers(res.headers); h.set('Cache-Control', 'public, max-age=31536000, immutable');
       res = new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
     }
-    return withRobots(reqPath, reqUrl.hostname, res);
+    return __withVideo(await withRobots(reqPath, reqUrl.hostname, res), reqPath);
+}
+/* AN AGENT'S VIDEO ON THEIR PAGE (Tim, 11 Dec 2026: "Allow screen recordings to be plugged into any Page, Report, CMA,
+   Disclosure Reviews"). The agent desk lives on the City Markets platform; its cm-video.js asks page_video() whether
+   this page carries one of the agent's screen recordings and, if so, plays it under the heading. Loaded from
+   campbellrealestatemarket.com (one copy of the script), and only on the kinds of page an agent makes. */
+const __VIDEO_PAGES = /^\/(cma|disclosure|pending|review|showing|value|strategy|investor|expired|valuation|view)(\/|$)/;
+async function __withVideo(res, reqPath) {
+  if (!res || res.status !== 200 || !__VIDEO_PAGES.test(reqPath)) return res;
+  if (!(res.headers.get('content-type') || '').toLowerCase().includes('text/html')) return res;
+  const html = await res.text();
+  const h = new Headers(res.headers); h.delete('content-length');
+  if (html.indexOf('cm-video.js') !== -1) return new Response(html, { status: res.status, statusText: res.statusText, headers: h });
+  const tag = '<script src="https://campbellrealestatemarket.com/assets/cm-video.js?v=2026-12-11.1" defer></script>';
+  const i = html.lastIndexOf('</body>');
+  return new Response(i === -1 ? html + tag : html.slice(0, i) + tag + html.slice(i), { status: res.status, statusText: res.statusText, headers: h });
 }
 
 /* Which pages are kept: public GETs built from the databases, no query string but tracking parameters, never a
