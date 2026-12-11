@@ -7702,9 +7702,11 @@ function renderUnitPage(u, footerData) {
   const bUrl = '/building/' + u.slug;
   const hoodUrl = (B.neighborhood && B.hood_slug && mkConf(M.tag || 'sf').hubPages) ? '/neighborhood/' + B.hood_slug : '';
 
-  const nameIsStreet = streetKey(B.name || '') === streetKey(street);
-  let title = addr + ', ' + city + ' · ' + (nameIsStreet ? 'Condo sale history' : (B.name || '') + ' condo sale history');
-  if (title.length > 70) title = addr + ', ' + city + ' · ' + (nameIsStreet ? 'Sale history' : (B.name || ''));
+  /* Address first, no building name (10 Dec 2026): "<Building> condo sale history" made 343 unit pages compete with
+     their own building page for "<Building> condos for sale", for 0 clicks. Address searches still match. */
+  let title = addr + ', ' + city + ' · Unit sale history';
+  if (title.length > 70) title = addr + ', ' + city;
+  const forSaleWord = (B.layout_kind === 'townhomes' ? 'townhomes' : 'condos') + ' for sale';
   const spec = [facts.beds != null ? facts.beds + ' bd' : '', facts.baths != null ? Number(facts.baths) + ' ba' : '', facts.sqft ? intc(facts.sqft) + ' sq ft' : ''].filter(Boolean).join(', ');
   const bedBath = [facts.beds != null ? facts.beds + ' bd' : '', facts.baths != null ? Number(facts.baths) + ' ba' : ''].filter(Boolean).join(', ');
   const desc = 'Unit ' + label + ' at ' + (B.name || street) + (B.name && street && B.name !== street ? ', ' + street : '') + ', ' + city + ': ' +
@@ -7765,7 +7767,7 @@ function renderUnitPage(u, footerData) {
     '<div class="wrap">' + listingBlock + factGrid + multiNote + salesBlock +
     '<section><h2>The building</h2><p style="max-width:760px">' + bmLine + ' ' +
     (B.unit_count ? esc(B.name) + ' has ' + intc(B.unit_count) + ' units' + (B.year_built ? ' and was built in ' + B.year_built : '') + '. ' : '') + '</p>' +
-    '<p class="links"><a href="' + bUrl + '">All recorded sales at ' + esc(B.name) + ' →</a>' +
+    '<p class="links"><a href="' + bUrl + '">' + esc(B.name) + ' ' + forSaleWord + ' →</a>' +
     (hoodUrl ? '<a href="' + hoodUrl + '">' + esc(B.neighborhood) + ' condos →</a>' : '') + '</p></section>' +
     adjBlock + cta +
     '<p class="method">Recorded sales only, from county records and the MLS. For a Comp Report on this unit, ask Tim McMullen. ' +
@@ -8753,9 +8755,16 @@ function renderBuilding(p) {
      section's kicker carry "off-market condos at <Building>". Counts only when there is one; never a zero. */
   const omN = (Array.isArray(p.coming_soon) ? p.coming_soon.length : 0) +
     ((p.exchange && Array.isArray(p.exchange.listings)) ? p.exchange.listings.length : 0) + Math.max(0, Number((p.omPub || {}).mmm || 0));
-  const seoTitle0 = seo.title || (p.name + ' \u00b7 ' + mkBrand);
-  const title = esc(/ \u00b7 Condos for Sale \u00b7 /.test(seoTitle0) ? seoTitle0.replace(' \u00b7 Condos for Sale \u00b7 ', ' \u00b7 Condos for Sale & Off-Market \u00b7 ')
-    : seoTitle0.indexOf('Off-Market') < 0 ? seoTitle0 + ' \u00b7 Off-Market Condos' : seoTitle0);
+  /* "<Building> condos for sale" belongs to this page (10 Dec 2026). Search Console showed 2,383 of 2,390 buildings
+     falling back to "<Building> \u00b7 <brand> \u00b7 Off-Market Condos" (no "for sale" at all) while their own unit pages,
+     titled "<Building> condo sale history", took 1,239 impressions and 0 clicks for those searches. The building page
+     now leads with the phrase and unit pages lead with their address. buildings.seo_title is no longer used here:
+     the 7 rows that set one were "<address> | <brand>", which drops the phrase. */
+  const forSale = (isTownhomes ? ' Townhomes' : ' Condos') + ' for Sale';
+  let seoTitle0 = p.name + forSale + ' & Off-Market \u00b7 ' + mkBrand;
+  if (seoTitle0.length > 70) seoTitle0 = p.name + forSale + ' & Off-Market';
+  if (seoTitle0.length > 70) seoTitle0 = p.name + forSale;
+  const title = esc(seoTitle0);
   const descPlain = (seo.description ? seo.description.replace(/\s*$/, '') + ' Off-market units at ' + p.name + ' for members of The ' + mkRegion + ' List.' : '') ||
     (p.name + ' \u2014 ' + (p.unit_count != null ? intc(p.unit_count) + ' ' + countWord + 's' : (isTownhomes ? 'townhomes' : 'condominiums')) +
       (hood ? ' in ' + p.neighborhood + ', ' + mkRegion : ' in ' + mkRegion) +
