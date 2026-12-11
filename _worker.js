@@ -3835,6 +3835,44 @@ function condoMergeFeatured(rows, feat) {
   return rows;
 }
 
+/* AN AGENT'S VIDEO, ON THE MARKET'S OWN SITE (Tim, 11 Dec 2026: "agent needs to be able to send videos to non-users so they
+   wont have a login or user account"). The same shell as campbell-market's worker: /v/<token> answers with the share
+   preview (the card made when the video was recorded, or its poster) and the video's details from the City Markets'
+   database (Platform A, where the desk videos live); campbellrealestatemarket.com/assets/cm-watch.js draws the page, plays
+   it and reports opens, watching, clicks and replies. Never cached. Keep __CM_WATCH_VER in step with campbell-market's. */
+const __CM_WATCH_VER = '2026-12-11.1';
+async function __videoWatch(url, domain) {
+  const tok = url.pathname.split('/')[2].toLowerCase();
+  const K = 'sb_publishable_1CzH1AWkEzy1WjMvZqwlhA_xiay_wJ2';
+  const call = (b) => fetch('https://qinuukntpyulqjzndnho.supabase.co/rest/v1/rpc/video_page', { method: 'POST',
+    headers: { apikey: K, Authorization: 'Bearer ' + K, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  let d = null;
+  try {
+    let r = await call({ p_token: tok, p_domain: domain });
+    if (r.status === 404) r = await call({ p_token: tok });   // before video_page took the site's domain
+    d = await r.json();
+  } catch (e) { d = null; }
+  const e = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ok = !!(d && d.ok);
+  const A = ok ? (d.agent || {}) : {}, MK = ok ? (d.market || {}) : {};
+  const brand = MK.name || 'The City Market';
+  const title = ok ? (d.for_first ? d.for_first + ', a' : 'A') + ' video from ' + (A.name || 'your agent') : 'Video';
+  const desc = ok ? [d.title, brand].filter(Boolean).join(' · ') : 'This video link isn’t valid.';
+  const img = ok ? (d.card || d.poster || '') : '';
+  const data = JSON.stringify({ ok, token: tok, error: d && d.error, brand, v: ok ? d : null }).replace(/</g, '\\u003c');
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><title>${e(title)}</title><meta name="description" content="${e(desc)}">
+<meta property="og:type" content="video.other"><meta property="og:site_name" content="${e(brand)}"><meta property="og:title" content="${e(title)}">
+<meta property="og:description" content="${e(desc)}"><meta property="og:url" content="https://${e(domain)}/v/${e(tok)}">
+${img ? `<meta property="og:image" content="${e(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:image" content="${e(img)}">` : ''}
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${e(title)}"><meta name="twitter:description" content="${e(desc)}">
+<style>body{margin:0;background:#f4f1ea}@media (prefers-color-scheme:dark){body{background:#0b0d12}}</style></head>
+<body><div id="cmv-root"></div><script id="cmv" type="application/json">${data}</script>
+<script src="https://campbellrealestatemarket.com/assets/cm-watch.js?v=${__CM_WATCH_VER}" defer></script></body></html>`;
+  return new Response(html, { status: ok ? 200 : 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'strict-origin-when-cross-origin' } });
+}
+
 export default {
   async fetch(request, env, ctx) {
     CARTO_KEY = (env && env.CARTO_KEY) ? String(env.CARTO_KEY) : '';
@@ -3843,6 +3881,8 @@ export default {
     try { reqPath = decodeURIComponent(reqPath); } catch (e) {}
     /* A client's Comp Report was committed as a static page (SEO audit S03,
        15 Oct 2026). It stays unreachable until the file itself is removed. */
+    /* an agent's video sent to someone: its page and share preview, no account needed (11 Dec 2026; __videoWatch) */
+    if (/^\/v\/[a-f0-9]{24}\/?$/i.test(reqUrl.pathname)) return __videoWatch(reqUrl, reqUrl.hostname.toLowerCase().replace(/^www\./, ''));
     if (/^\/cma\/cma-229-239-brannan/i.test(reqPath)) {
       return new Response('Not found', { status: 404, headers: {
         'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store',
