@@ -3858,7 +3858,8 @@ async function __videoWatch(url, domain) {
   const brand = MK.name || 'The City Market';
   const title = ok ? (d.for_first ? d.for_first + ', a' : 'A') + ' video from ' + (A.name || 'your agent') : 'Video';
   const desc = ok ? [d.title, brand].filter(Boolean).join(' · ') : 'This video link isn’t valid.';
-  const img = ok ? (d.card || d.poster || '') : '';
+  /* the share card made at recording; else Stream's frame, cropped to the 1200x630 a share preview wants */
+  const img = ok ? (d.card || String(d.poster || '').replace('height=720', 'width=1200&height=630&fit=crop')) : '';
   const data = JSON.stringify({ ok, token: tok, error: d && d.error, brand, v: ok ? d : null }).replace(/</g, '\\u003c');
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><title>${e(title)}</title><meta name="description" content="${e(desc)}">
