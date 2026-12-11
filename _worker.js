@@ -3926,7 +3926,7 @@ async function __withVideo(res, reqPath) {
   const html = await res.text();
   const h = new Headers(res.headers); h.delete('content-length');
   if (html.indexOf('cm-video.js') !== -1) return new Response(html, { status: res.status, statusText: res.statusText, headers: h });
-  const tag = '<script src="https://campbellrealestatemarket.com/assets/cm-video.js?v=2026-12-11.1" defer></script>';
+  const tag = '<script src="https://campbellrealestatemarket.com/assets/cm-video.js?v=2026-12-11.2" defer></script>';
   const i = html.lastIndexOf('</body>');
   return new Response(i === -1 ? html + tag : html.slice(0, i) + tag + html.slice(i), { status: res.status, statusText: res.statusText, headers: h });
 }
