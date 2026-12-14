@@ -3878,7 +3878,7 @@ export default {
   async fetch(request, env, ctx) {
     CARTO_KEY = (env && env.CARTO_KEY) ? String(env.CARTO_KEY) : '';
     const reqUrl = new URL(request.url);
-    /* <sfcondo|svcondo>.localmarketbrokerage.com: the market's MLS pages on the brokerage domain (14 Dec 2026) */
+    /* <sanfrancisco|svcondo>.localmarketbrokerage.com: the market's MLS pages on the brokerage domain (14 Dec 2026) */
     const mlsDomain = __CONDO_MLS_SUBS[reqUrl.hostname.toLowerCase()];
     if (mlsDomain) return __condoMlsSubdomain(request, env, reqUrl, mlsDomain);
     let reqPath = reqUrl.pathname;
@@ -3953,7 +3953,8 @@ export default {
    path goes back to the market's own domain. Never cached; noindex and robots Disallow until the licence is live.
    Each subdomain is added as a custom domain on this Pages project (Cloudflare dashboard). */
 const __CONDO_MLS_SUBS = {
-  'sfcondo.localmarketbrokerage.com': 'sanfranciscocondomarket.com',
+  'sanfrancisco.localmarketbrokerage.com': 'sanfranciscocondomarket.com',
+  'sfcondo.localmarketbrokerage.com': 'sanfranciscocondomarket.com', /* old name, kept so either works */
   'svcondo.localmarketbrokerage.com': 'siliconvalleycondomarket.com',
 };
 async function __condoMlsSubdomain(request, env, url, domain) {
