@@ -3878,6 +3878,9 @@ export default {
   async fetch(request, env, ctx) {
     CARTO_KEY = (env && env.CARTO_KEY) ? String(env.CARTO_KEY) : '';
     const reqUrl = new URL(request.url);
+    /* <sfcondo|svcondo>.localmarketbrokerage.com: the market's MLS pages on the brokerage domain (14 Dec 2026) */
+    const mlsDomain = __CONDO_MLS_SUBS[reqUrl.hostname.toLowerCase()];
+    if (mlsDomain) return __condoMlsSubdomain(request, env, reqUrl, mlsDomain);
     let reqPath = reqUrl.pathname;
     try { reqPath = decodeURIComponent(reqPath); } catch (e) {}
     /* A client's Comp Report was committed as a static page (SEO audit S03,
@@ -3943,6 +3946,31 @@ export default {
     return __renderPage(request, env, reqUrl, reqPath);
   },
 };
+
+/* BROKERAGE SUBDOMAINS (Noel Francisco, MLSListings, 14 Dec 2026: licensed MLS data may support an agent's site only on a
+   subdomain of the brokerage domain; Tim: "subdomains for all local market sites, including sf"). The subdomain is the
+   same condo site: / is the homes for sale, /active-listings/ and /listing/<MLS#> are served from it, and every other
+   path goes back to the market's own domain. Never cached; noindex and robots Disallow until the licence is live.
+   Each subdomain is added as a custom domain on this Pages project (Cloudflare dashboard). */
+const __CONDO_MLS_SUBS = {
+  'sfcondo.localmarketbrokerage.com': 'sanfranciscocondomarket.com',
+  'svcondo.localmarketbrokerage.com': 'siliconvalleycondomarket.com',
+};
+async function __condoMlsSubdomain(request, env, url, domain) {
+  const p = url.pathname === '/' ? '/active-listings/' : url.pathname;
+  if (p === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  const mls = /^\/(active-listings|listing)(\/|$)/.test(p);
+  const file = /^\/(assets|api)(\/|$)/.test(p) || /\.(js|css|png|jpe?g|webp|gif|svg|ico|json|webmanifest|woff2?|map)$/i.test(p);
+  if (!mls && !file) return new Response(null, { status: 301, headers: { 'Location': 'https://www.' + domain + url.pathname + url.search, 'Cache-Control': 'public, max-age=3600' } });
+  const inner = new Request('https://' + domain + p + url.search, request);
+  const innerUrl = new URL(inner.url);
+  let innerPath = innerUrl.pathname;
+  try { innerPath = decodeURIComponent(innerPath); } catch (e) {}
+  const res = await __renderPage(inner, env, innerUrl, innerPath);
+  const h = new Headers(res.headers);
+  h.set('X-Robots-Tag', 'noindex'); h.set('Cache-Control', 'no-store');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
 
 async function __renderPage(request, env, reqUrl, reqPath) {
     /* withFavicon is async. Passing its promise straight to withRobots gave the
