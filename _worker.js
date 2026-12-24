@@ -4790,7 +4790,7 @@ async function handleRequest(request, env) {
           headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ p_market_slug: hostMk.slug }),
         });
-        if (alRes.ok) { const p = await alRes.json(); listings = (p && p.listings) ? p.listings : []; }
+        if (alRes.ok) { const p = await alRes.json(); listings = newestPerHome((p && p.listings) ? p.listings : []); }
       } catch (e) { listings = []; }
       const foot = await cityFooterData(hostMk.domain);
       const rows = condoActiveListingsRows(listings);
