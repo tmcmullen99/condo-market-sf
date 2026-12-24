@@ -913,7 +913,10 @@
   function wireThread() {
     var l = thread.slice(-12).filter(function (m) { return !m.p; });      // name and email never go to the model
     while (l.length && l[0].role !== 'user') l.shift();
-    return l.map(function (m) { return { role: m.role, content: m.content }; });
+    l = l.map(function (m) { return { role: m.role, content: m.content }; });
+    /* the page asks its own follow-up after the answer, so the answer should not close with one too */
+    if (MID) l.unshift({ role: 'user', content: 'A note from the page, for every reply here: answer exactly what was asked, lead with the one fact that matters most, and keep it under 120 words unless I ask for a list. After your reply the page asks the visitor a question of its own and can pass them to ' + AG + ', so do not end with an offer or a question.' }, { role: 'assistant', content: 'Understood.' });
+    return l;
   }
 
   /* ---------------------------- text the agent ---------------------------
@@ -1400,14 +1403,18 @@
    */
   function init() {
     injectCss();
-    if (restoreDock()) return;   // a conversation in progress outranks everything
     slug = buildingSlug(); if (slug) building(slug);      // so a unit number typed later is looked up in this building
 
     var persona = storedPersona();
     if (persona) chosen = persona;          // personalise without asking again
 
-    var blockedBy = promptSuppressedBy();
-    if (blockedBy) {
+    /* a conversation in progress outranks the prompt. Until 24 Dec 2026 this returned from init(), so cmMarketAsk was never
+       defined on the next page and the Ask bar there did nothing. */
+    var carried = restoreDock();
+    var blockedBy = carried ? '' : promptSuppressedBy();
+    if (carried) {
+      /* the dock is already on screen */
+    } else if (blockedBy) {
       /* Emitted so the change is measurable rather than assumed: if the panel
          stops appearing and nothing records why, we cannot tell a working
          suppression from a broken script. */
