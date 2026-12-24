@@ -4014,7 +4014,7 @@ const __PAGE_VER = 'p2-om' + OM_VER + '-i' + INTENT_VER + '-' + (function (fs) {
   let h = 5381;
   fs.forEach(function (f) { const s = f.toString(); for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) | 0; });
   return (h >>> 0).toString(36);
-})([handleRequest, renderBuilding, buildingOffMarketSection, renderOffMarket, buildingFacts, floorPlansSection, renderUnitPage]);
+})([handleRequest, newestPerHome, renderNeighborhoodDetail, renderBuilding, buildingOffMarketSection, renderOffMarket, buildingFacts, floorPlansSection, renderUnitPage]);
 const __PAGE_TRACK = /^(utm_[a-z_]+|via|e|fbclid|gclid|msclkid|mc_cid|mc_eid|ref)$/i;
 const __PAGE_RULES = [
   /^\/$/, /^\/buildings\/$/, /^\/intelligence\/$/,
@@ -4790,7 +4790,7 @@ async function handleRequest(request, env) {
           headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json', 'Accept': 'application/json' },
           body: JSON.stringify({ p_market_slug: hostMk.slug }),
         });
-        if (alRes.ok) { const p = await alRes.json(); listings = (p && p.listings) ? p.listings : []; }
+        if (alRes.ok) { const p = await alRes.json(); listings = newestPerHome((p && p.listings) ? p.listings : []); }
       } catch (e) { listings = []; }
       const foot = await cityFooterData(hostMk.domain);
       const rows = condoActiveListingsRows(listings);
@@ -5739,8 +5739,17 @@ async function renderNeighborhoodDetail(mk, rawSlug) {
     spatialCoverage: { '@type': 'Place', name: hood + ', San Francisco, CA' },
     variableMeasured: ['Recorded sales', 'Median price per square foot', 'Median sale price'],
     creator: { '@type': 'Organization', name: 'McMullen Properties LLC' }, license: dataLicense(canonical), isAccessibleForFree: true };
-  const hoodListings = (alL || []).filter(function (l) { return l && l.neighborhood === hood && l.mls; }).slice(0, 8);
-  const listBlock = hoodListings.length ? '<section><h2>For sale now in ' + esc(hood) + '</h2><table><thead><tr><th>Address</th><th class="num">Beds</th><th class="num">Sq ft</th><th class="num">Asking</th></tr></thead><tbody>' +
+  /* The words people use (24 Dec 2026). Search Console, 90 days: these pages were shown for "<neighborhood> condos for sale"
+     and "marina district condominiums" and never said "for sale", "condominium" or "district". The homes for sale now lead
+     the page, and the title and heading say so when there are some. */
+  const hoodFull = hood === 'Marina' ? 'Marina District' : hood;
+  const allHere = (alL || []).filter(function (l) { return l && l.neighborhood === hood && l.mls; });
+  const nLive = allHere.length;
+  const hoodListings = allHere.slice(0, 12);
+  const newest = blds.filter(function (b) { return Number(b.year_built) >= 2005 && b.slug; }).sort(function (a, b) { return Number(b.year_built) - Number(a.year_built); })[0];
+  const saleSentence = (nLive ? intc(nLive) + ' condominium' + (nLive === 1 ? '' : 's') + ' for sale in ' + hoodFull + ' on our list today. ' : 'We have no condominium listed for sale in ' + hoodFull + ' today, and every unit here can still receive a written offer. ') +
+    (newest ? 'The newest catalogued building is ' + newest.display_name + ', built in ' + newest.year_built + '.' : '');
+  const listBlock = hoodListings.length ? '<section><h2>' + esc(hoodFull) + ' condos for sale now</h2><table><thead><tr><th>Address</th><th class="num">Beds</th><th class="num">Sq ft</th><th class="num">Asking</th></tr></thead><tbody>' +
     hoodListings.map(function (l) { return '<tr><td><a href="' + base + '/listing/' + esc(l.mls) + '">' + esc(l.unit_address || l.building_name || l.mls) + '</a></td><td class="num">' + (l.beds != null ? l.beds : '\u2014') + '</td><td class="num">' + (l.sqft ? intc(l.sqft) : '\u2014') + '</td><td class="num">' + (money(l.price) || '\u2014') + '</td></tr>'; }).join('') +
     '</tbody></table><p class="links"><a href="' + base + '/active-listings/">Every condo for sale in San Francisco \u2192</a></p></section>' : '';
   const hoodRe = new RegExp('(^|[^A-Za-z])' + reEsc(hood) + '(?![A-Za-z])');
@@ -5751,24 +5760,24 @@ async function renderNeighborhoodDetail(mk, rawSlug) {
   const nearBlock = near.length ? '<section><h2>Nearby neighborhoods</h2><p class="links" style="padding-top:0">' +
     near.map(function (h) { return '<a href="' + base + '/neighborhood/' + hoodSlug(h) + '">' + esc(h) + ' condos</a>'; }).join('') + '</p></section>' : '';
 
-  const title = hood + ' Condos \u2014 Market Data, Prices & Buildings | San Francisco';
-  const desc  = (d.is_thin
-    ? hood + ' San Francisco condo buildings and recent sales activity.'
-    : hood + ' San Francisco condos: median ' + (money(d.cur_median_psf) || '') + '/sqft across ' +
+  const title = nLive ? hoodFull + ' Condos for Sale & Recent Sale Prices | San Francisco' : hoodFull + ' Condos: Sale Prices & Buildings | San Francisco';
+  const desc  = (nLive ? intc(nLive) + ' condominium' + (nLive === 1 ? '' : 's') + ' for sale in ' + hoodFull + ' today. ' : '') + (d.is_thin
+    ? hoodFull + ' San Francisco condo buildings and recent sales activity.'
+    : hoodFull + ' San Francisco condos: median ' + (money(d.cur_median_psf) || '') + '/sqft across ' +
       intc(d.building_count) + ' buildings, ' + intc(d.cur_sales) + ' recent sales. Year built, size, and price per building.');
 
   const body =
     '<div class="hero"><div class="wrap">' +
     '<p class="kick"><a href="' + base + '/neighborhoods" style="color:inherit;text-decoration:none">San Francisco Neighborhoods</a> · ' + esc(hood) + '</p>' +
-    '<h1>' + esc(hood) + ' Condo Market</h1>' +
-    '<p class="lede">Recorded sales, pricing, and the cataloged condo buildings in ' + esc(hood) + ', San Francisco\u2014measured over the trailing twelve months.</p>' +
+    '<h1>' + esc(hoodFull) + (nLive ? ' condos for sale' : ' condos') + '</h1>' +
+    '<p class="lede">' + esc(saleSentence) + '</p>' +
     '<p class="lede" style="margin-top:14px;color:#22262f">' + esc(nbSentence) + '</p>' +
     '<p class="upd">Latest recorded sale ' + esc(fmtDay(updated)) + '</p></div></div>' +
-    '<div class="wrap">' + statBlock +
-    '<section><h2>Buildings in ' + esc(hood) + '</h2>' +
+    '<div class="wrap">' + statBlock + listBlock +
+    '<section><h2>Condo buildings in ' + esc(hoodFull) + '</h2>' +
     '<table><thead><tr><th>Building</th><th class="num">Built</th><th class="num">Units</th><th class="num">Median $/sqft</th></tr></thead><tbody>' +
     (bRows || '<tr><td colspan="4">No cataloged buildings.</td></tr>') + '</tbody></table></section>' +
-    listBlock + newsBlock + nearBlock +
+    newsBlock + nearBlock +
     '<p class="links"><a href="' + base + '/neighborhoods">\u2190 All neighborhoods</a><a href="' + base + '/intelligence/">Compare neighborhoods \u2192</a></p>' +
     '<p class="method">Per-building price per square foot is the median of recorded sales over the trailing twelve months, shown where sales exist. Neighborhood and building medians are shown only from five or more recent sales. Tim McMullen, Broker, CA DRE #02016832.</p>' +
     '<div style="height:50px"></div></div>';
@@ -8120,11 +8129,19 @@ async function offmarketCached(mk) {
   if (v.length) OM_CACHE[mk.tag] = { t: Date.now(), v: v };
   return v;
 }
+/* A home relisted at a new price can leave its old listing live beside the new one (24 Dec 2026: 10 homes, 11 stale rows).
+   Keep the most recently listed row for each address that carries a unit; anything without a unit is left alone. */
+function newestPerHome(rows) {
+  const key = function (l) { return l && l.unit && l.unit_address ? String(l.unit_address).toLowerCase().replace(/[^a-z0-9]+/g, '') : ''; };
+  const best = {};
+  rows.forEach(function (l) { const k = key(l); if (k && (!best[k] || String(l.listed_at || '') > String(best[k].listed_at || ''))) best[k] = l; });
+  return rows.filter(function (l) { const k = key(l); return !k || best[k] === l; });
+}
 async function activeListingsCached(mk) {
   const hit = AL_CACHE[mk.tag];
   if (hit && Date.now() - hit.t < 600000) return hit.v;
   const p = await callReportRpc('active_listings_page', { p_market_slug: mk.slug });
-  const v = (p && Array.isArray(p.listings)) ? p.listings : [];
+  const v = newestPerHome((p && Array.isArray(p.listings)) ? p.listings : []);
   if (v.length) AL_CACHE[mk.tag] = { t: Date.now(), v: v };
   return v;
 }
@@ -8399,6 +8416,17 @@ function buildingFacts() { return {
     text: '200 Brannan is a full-service loft building in South Beach, about four minutes on foot from South Park. Many homes are two-level lofts, some with more than 1,500 square feet.',
     amenities: ['Concierge', 'Fitness center', 'Meeting room'],
     sources: [['Homes.com', 'https://homes.com/building/200-brannan-st-san-francisco-ca/b-1mvw4gfcxwt5x']] },
+  'mira': {
+    architect: 'Studio Gang', developer: 'Tishman Speyer', stories: '39',
+    text: 'MIRA is the twisting white tower at Folsom and Spear, near the Embarcadero. Studio Gang designed it for Tishman Speyer, whose Infinity and Lumina towers stand across the street. It was finished in 2020 and is LEED Gold certified. Part of the building is below-market-rate housing, and those sales are left out of every figure here.',
+    amenities: ['Rooftop deck', 'Fitness center', 'Children\u2019s playroom', 'Attended lobby', 'Conference room', 'Valet parking'],
+    sister: ['lumina', 'Lumina, by the same developer'],
+    sources: [['Studio Gang, the architect', 'https://studiogang.com/?p=114'], ['Dezeen', 'https://dezeen.com/2020/07/22/mira-tower-studio-gang-san-francisco/']] },
+  'millennium-tower': {
+    architect: 'Handel Architects', developer: 'Millennium Partners', stories: '58',
+    text: 'Millennium Tower is 419 homes in two buildings at 301 Mission St, a 58-story tower and a shorter one beside it, joined by a glass atrium. It opened in 2009. The tower settled and tilted after it opened, and a foundation retrofit ran from 2020 to 2022. Ask for the association\u2019s documents on that work before you write an offer.',
+    amenities: ['Pool', 'Fitness center', 'Residents\u2019 lounge', 'Conference room', 'Valet parking'],
+    sources: [['Skyscraper Center', 'https://www.skyscrapercenter.com/pdf/complex/1801'], ['Wikipedia', 'https://en.wikipedia.org/wiki/Millennium_Tower_(San_Francisco)']] },
   'the-metropolitan': {
     architect: 'HKS and Heller Manus Architects', developer: 'Crescent Heights', stories: '26 and 20',
     text: 'The Metropolitan is 342 homes in two towers over a shared three-story base, with addresses at 333 and 355 1st St. This page covers the homes recorded at 355 1st.',
