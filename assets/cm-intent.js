@@ -915,7 +915,7 @@
     while (l.length && l[0].role !== 'user') l.shift();
     l = l.map(function (m) { return { role: m.role, content: m.content }; });
     /* the page asks its own follow-up after the answer, so the answer should not close with one too */
-    if (MID) l.unshift({ role: 'user', content: 'A note from the page, for every reply here: answer exactly what was asked, lead with the one fact that matters most, and keep it under 120 words unless I ask for a list. After your reply the page asks the visitor a question of its own and can pass them to ' + AG + ', so do not end with an offer or a question.' }, { role: 'assistant', content: 'Understood.' });
+    if (MID) l.unshift({ role: 'user', content: 'A note from the page, for every reply here: answer exactly what was asked, lead with the one fact that matters most, and keep it under 120 words unless I ask for a list. After your reply the page asks the visitor a question of its own and can pass them to ' + AG + ', so do not end with an offer or a question.' + (bInfo && bInfo.slug === buildingSlug() ? ' I am on the page for ' + bInfo.name + ' at ' + bInfo.addr + ' (building slug: ' + bInfo.slug + '), so \u201chere\u201d and \u201cthis building\u201d mean that building.' : '') }, { role: 'assistant', content: 'Understood.' });
     return l;
   }
 
