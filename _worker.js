@@ -174,7 +174,7 @@ function keyBareTiles(html) {
 const OG_VER = '3';
 
 const TRACK_VER = '4';
-const INTENT_VER = '26';
+const INTENT_VER = '27';
 const INTENT_TAG = '<script src="/assets/cm-intent.js?v=' + INTENT_VER + '" defer></script>';
 
 function ensureIntent(html) {
@@ -4008,7 +4008,8 @@ async function __withVideo(res, reqPath) {
    pointed at v=14, so the button never appeared on them). */
 /* ...and so does a change to a page's own template (20 Nov 2026: the building pages' off-market FAQ lives in renderBuilding,
    outside the router, so the kept building pages never picked it up). */
-const __PAGE_VER = 'p1-' + handleRequest.toString().length + '-om' + OM_VER + '-b' +
+/* ...and so does a new chat script (24 Dec 2026: cm-intent.js, on every page). */
+const __PAGE_VER = 'p1-' + handleRequest.toString().length + '-om' + OM_VER + '-i' + INTENT_VER + '-b' +
   (renderBuilding.toString().length + buildingOffMarketSection.toString().length + renderOffMarket.toString().length);
 const __PAGE_TRACK = /^(utm_[a-z_]+|via|e|fbclid|gclid|msclkid|mc_cid|mc_eid|ref)$/i;
 const __PAGE_RULES = [
