@@ -1155,14 +1155,17 @@
     if (k !== 'value') return askStep();
     /* what the page or the question already says about the home is not asked again */
     var um = location.pathname.match(/^\/building\/[^\/]+\/unit\/([^\/]+)/i);
-    if (guess) return lookup(guess).then(function (l) { flow.a.pick = l.slice(0, 5); if (l.length > 5) { flow.a.at = l[0].a.replace(/\s*#.*$/, ''); flow.a.pick = null; } askStep(); });
+    var F = flow; busy = true;
+    if (guess) return lookup(guess).then(function (l) { busy = false; if (!stillFirst(F)) return; flow.a.pick = l.slice(0, 5); if (l.length > 5) { flow.a.at = l[0].a.replace(/\s*#.*$/, ''); flow.a.pick = null; } askStep(); });
     building(buildingSlug()).then(function (b) {
+      busy = false; if (!stillFirst(F)) return;
       if (!b) return askStep();
       flow.a.at = b.addr; flow.a.bslug = b.slug;
       if (!um) return askStep();
-      return lookup(b.addr + ' ' + decodeURIComponent(um[1]).replace(/^unit-/, '')).then(function (l) { if (l.length === 1) { flow.a.ask = nice(l[0].a); flow.a.pick = l; } askStep(); });
+      return lookup(b.addr + ' ' + decodeURIComponent(um[1]).replace(/^unit-/, '')).then(function (l) { if (!stillFirst(F)) return; if (l.length === 1) { flow.a.ask = nice(l[0].a); flow.a.pick = l; } askStep(); });
     });
   }
+  function stillFirst(F) { return flow === F && flow.i === 0; }
   function askStep() {
     var st = step(); while (st && st.skip && st.skip(flow.a)) { flow.i++; st = step(); }
     saveFlow(); if (!st) return; say(st.say(flow.a)); renderFlow();
@@ -1185,7 +1188,14 @@
     answerStep(flow.a.address);
   }
   function typedAddress(v) {
-    var bare = /^#?\s*(unit\s+|apt\s+)?[a-z]{0,3}-?\d{0,5}[a-z]{0,2}$/i.test(v) && /\d/.test(v);
+    var bare = /^#?\s*(unit\s+|apt\s+)?[a-z]{0,3}-?\d{0,5}[a-z]{0,2}$/i.test(v) && /\d/.test(v), F = flow;
+    if (bare && !flow.a.at) {      // a unit number alone means the building on this page, never every 10A in the city
+      return building(buildingSlug()).then(function (b) {
+        if (flow !== F || !step() || step().kind !== 'address') return;
+        if (b) { flow.a.at = b.addr; flow.a.bslug = b.slug; return typedAddress(v); }
+        heard(v); say('And the building\u2019s name or street address?'); renderFlow();
+      });
+    }
     lookup(bare && flow.a.at ? flow.a.at + ' ' + v : v).then(function (l) {
       if (!step() || step().kind !== 'address') return;
       if (l.length === 1) return pickHome(l[0]);
@@ -1391,7 +1401,7 @@
   function init() {
     injectCss();
     if (restoreDock()) return;   // a conversation in progress outranks everything
-    slug = buildingSlug();
+    slug = buildingSlug(); if (slug) building(slug);      // so a unit number typed later is looked up in this building
 
     var persona = storedPersona();
     if (persona) chosen = persona;          // personalise without asking again
