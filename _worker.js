@@ -4009,8 +4009,12 @@ async function __withVideo(res, reqPath) {
 /* ...and so does a change to a page's own template (20 Nov 2026: the building pages' off-market FAQ lives in renderBuilding,
    outside the router, so the kept building pages never picked it up). */
 /* ...and so does a new chat script (24 Dec 2026: cm-intent.js, on every page). */
-const __PAGE_VER = 'p1-' + handleRequest.toString().length + '-om' + OM_VER + '-i' + INTENT_VER + '-b' +
-  (renderBuilding.toString().length + buildingOffMarketSection.toString().length + renderOffMarket.toString().length);
+/* A hash of the source, not its length (24 Dec 2026): a same-length edit used to leave the stored pages as they were. */
+const __PAGE_VER = 'p2-om' + OM_VER + '-i' + INTENT_VER + '-' + (function (fs) {
+  let h = 5381;
+  fs.forEach(function (f) { const s = f.toString(); for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) | 0; });
+  return (h >>> 0).toString(36);
+})([handleRequest, renderBuilding, buildingOffMarketSection, renderOffMarket, buildingFacts, floorPlansSection, renderUnitPage]);
 const __PAGE_TRACK = /^(utm_[a-z_]+|via|e|fbclid|gclid|msclkid|mc_cid|mc_eid|ref)$/i;
 const __PAGE_RULES = [
   /^\/$/, /^\/buildings\/$/, /^\/intelligence\/$/,
@@ -7709,7 +7713,7 @@ function floorPlansSection(p) {
   const mix = f.by_beds.map(function (r) { return intc(r.n) + ' ' + bedName(r.beds).toLowerCase(); }).join(', ');
   return '<section class="section rs-section" id="floor-plans"><div class="wrap">' +
     '<div class="section-head"><div class="section-kicker">Floor plans</div>' +
-    '<h2 class="section-title">' + esc(p.name) + ' floor plans <em>&amp; unit mix</em></h2></div>' +
+    '<h2 class="section-title">' + esc(p.slug === 'the-crescent' ? BUILDING_FACTS['the-crescent'].aka : p.name) + ' floor plans <em>&amp; unit mix</em></h2></div>' +
     '<p class="rs-lede">' + intc(f.units) + ' units at ' + esc(p.name) + ' have a recorded size: ' + esc(mix) + '.' +
     (stacks ? ' Units sharing the last two digits of their number stack one above another and usually share a layout.' : '') + '</p>' +
     '<div class="rs-scroll"><table class="rs-table"><thead><tr><th>Layout</th><th class="num">Units</th><th class="num">Size range</th><th class="num">Median sq ft</th><th>Typical baths</th><th class="num">$/sq ft, 5 yr</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
@@ -8348,7 +8352,70 @@ function buildingPageNav(html) {
     '</div></nav>' + BNAV_JS;
 }
 
+/* BUILDING FACTS (24 Dec 2026). None of the 232 catalogued buildings named an architect, a developer or an amenity, and the
+   pages that outrank ours for "<building> condos for sale" all do. Every line here was checked against the source named
+   beside it (developer, architect, builder or an established building database); nothing is inferred. Where sources
+   disagree (Crescent's storeys, One Rincon's floor numbering) the fact is left out or carries its source.
+   aka    = the name people search ("crescent nob hill": 1,080 impressions in 90 days, a name the page never used)
+   sister = the same building's other catalogue page, linked until the two are merged */
+function buildingFacts() { return {
+  'the-crescent': {
+    aka: 'Crescent Nob Hill', architect: 'Robert A.M. Stern Architects', developer: 'Grosvenor',
+    text: 'Crescent Nob Hill stands at California and Powell, where two cable car lines cross. Its 44 homes run from studios to three bedrooms, with four penthouses on the top floor. The curved front frames the small 1888 signal tower that still directs the cable cars.',
+    amenities: ['24-hour concierge', 'Library', 'Landscaped garden', 'Rooftop terrace', 'Designed to LEED Gold'],
+    sources: [['Grosvenor, the developer', 'https://grosvenor.com/property/property-america/crescent'], ['LX Collection', 'https://lxcollection.com/property/crescent-nob-hill']] },
+  '170-off-third': {
+    architect: 'GGLO', stories: '11',
+    text: '170 Off Third is one 198-home community with two addresses, 170 King St and 177 Townsend St. This page covers the homes recorded at 170 King.',
+    amenities: ['Outdoor lap pool', 'Hot tub', 'Fitness center', 'Clubhouse', 'Private theater', 'Courtyard'],
+    sister: ['177-townsend-st', 'Homes and sales at 177 Townsend St'],
+    sources: [['SF Highrises', 'https://sfhighrises.com/building/170-off-third/'], ['Apartments.com', 'https://www.apartments.com/building/170-off-third-san-francisco-ca/p1v4bhv']] },
+  '177-townsend-st': {
+    aka: '170 Off Third', architect: 'GGLO', stories: '11',
+    text: '177 Townsend St is the second address of 170 Off Third, a 198-home community that is also at 170 King St. This page covers the homes recorded at 177 Townsend.',
+    amenities: ['Outdoor lap pool', 'Hot tub', 'Fitness center', 'Clubhouse', 'Private theater', 'Courtyard'],
+    sister: ['170-off-third', '170 Off Third homes and sales at 170 King St'],
+    sources: [['SF Highrises', 'https://sfhighrises.com/building/170-off-third/'], ['Compass', 'https://www.compass.com/building/170-off-third-san-francisco-ca/776486271607588237']] },
+  'one-rincon-hill': {
+    architect: 'Solomon Cordwell Buenz', developer: 'Urban West Associates',
+    text: 'One Rincon Hill is the south tower of a two-tower address at the top of Rincon Hill, finished in 2008. The north tower followed in 2014 and is sold today as The Harrison, at 401 Harrison St. Townhomes share the base.',
+    amenities: ['24-hour concierge', 'Attended lobby', 'Valet parking'],
+    sister: ['the-harrison', 'The Harrison, the north tower'],
+    sources: [['Wikipedia', 'https://en.wikipedia.org/wiki/One_Rincon_Hill'], ['Homes.com', 'https://www.homes.com/building/one-rincon-hill-san-francisco-ca/9kr6z8pln8f4j']] },
+  'lumina': {
+    architect: 'Arquitectonica, with Heller Manus Architects', developer: 'Tishman Speyer, with China Vanke', stories: '42 and 37',
+    text: 'Lumina is two towers of 42 and 37 stories and two eight-story buildings around a plaza on Folsom between Beale and Main. Its homes carry four addresses: 201 Folsom, 318 Main, 338 Main and 333 Beale. Tishman Speyer also built The Infinity, a block away.',
+    amenities: ['75-foot lap pool', 'Fitness center with climbing wall', 'Exercise studios', 'Spa and treatment room', 'Concierge'],
+    sister: ['the-infinity', 'The Infinity, Lumina\u2019s older sibling'],
+    sources: [['Vanke US, a developer', 'https://mail.vanke.us/portfolio/san-francisco/lumina'], ['Wikipedia', 'https://en.wikipedia.org/wiki/LUMINA']] },
+  'the-harrison': {
+    architect: 'Solomon Cordwell Buenz', interiors: 'Ken Fulk', developer: 'Maximus Real Estate Partners', stories: '49',
+    text: 'The Harrison was finished in 2014 as the north tower of One Rincon Hill and began selling as condominiums in 2016, with interiors by Ken Fulk. Residents share Uncle Harry\u2019s, a private lounge on the 49th floor.',
+    amenities: ['Uncle Harry\u2019s lounge on the 49th floor', 'Outdoor pool and spa', 'Fitness center', '24-hour valet', 'Concierge', 'Coffee pantry', 'Two-story lobby salon'],
+    sister: ['one-rincon-hill', 'One Rincon Hill, the south tower'],
+    sources: [['Bisnow', 'https://www.bisnow.com/san-francisco/news/multifamily/the-harrisons-new-luxury-lounge-68129'], ['LX Collection', 'https://lxcollection.com/property/the-harrison']] },
+  '200-brannan': {
+    aka: '200 Brannan Lofts', architect: 'McCluskey & Associates Architects',
+    text: '200 Brannan is a full-service loft building in South Beach, about four minutes on foot from South Park. Many homes are two-level lofts, some with more than 1,500 square feet.',
+    amenities: ['Concierge', 'Fitness center', 'Meeting room'],
+    sources: [['Homes.com', 'https://homes.com/building/200-brannan-st-san-francisco-ca/b-1mvw4gfcxwt5x']] },
+  'the-metropolitan': {
+    architect: 'HKS and Heller Manus Architects', developer: 'Crescent Heights', stories: '26 and 20',
+    text: 'The Metropolitan is 342 homes in two towers over a shared three-story base, with addresses at 333 and 355 1st St. This page covers the homes recorded at 355 1st.',
+    amenities: ['Indoor heated pool', 'Fitness center', 'Recreation room', 'Business room', 'Garden terrace'],
+    sister: ['333-1st-st', 'Homes and sales at 333 1st St'],
+    sources: [['Crescent Heights, the developer', 'https://www.crescentheights.com/portfolio/metropolitan'], ['Clark Pacific, a builder', 'https://www.clarkpacific.com/project/the-metropolitan/']] },
+  '333-1st-st': {
+    aka: 'The Metropolitan', architect: 'HKS and Heller Manus Architects', developer: 'Crescent Heights', stories: '26 and 20',
+    text: '333 1st St is part of The Metropolitan, 342 homes in two towers over a shared three-story base, with a second address at 355 1st St. This page covers the homes recorded at 333 1st.',
+    amenities: ['Indoor heated pool', 'Fitness center', 'Recreation room', 'Business room', 'Garden terrace'],
+    sister: ['the-metropolitan', 'The Metropolitan at 355 1st St'],
+    sources: [['Crescent Heights, the developer', 'https://www.crescentheights.com/portfolio/metropolitan'], ['Clark Pacific, a builder', 'https://www.clarkpacific.com/project/the-metropolitan/']] },
+}; }
+const BUILDING_FACTS = buildingFacts();
+
 function renderBuilding(p) {
+  const bf = BUILDING_FACTS[p.slug] || null;
   const name = esc(p.name);
   const slug = esc(p.slug);
   const hood = p.neighborhood ? esc(p.neighborhood) : '';
@@ -8674,24 +8741,31 @@ function renderBuilding(p) {
       (p.year_built != null ? ', built in ' + p.year_built : '') + '.');
     if (psf != null) bits.push('In the 12 months to ' + fmtDay(st.as_of) + ', ' + countWord + 's here traded at a median of ' + money(psf) + ' per square foot across ' + intc(st.sold_12mo) + ' recorded sales.');
     else if (st.sold_12mo != null && st.as_of) bits.push(intc(st.sold_12mo) + ' recorded sale' + (Number(st.sold_12mo) === 1 ? '' : 's') + ' in the 12 months to ' + fmtDay(st.as_of) + (Number(st.sold_12mo) > 0 ? ', too few for a median' : '') + '.');
-    aboutBody = '<div class="prose"><p>' + esc(bits.join(' ')) + '</p></div>';
+    aboutBody = '<div class="prose">' + (bf ? '<p>' + esc(bf.text) + '</p>' : '') + '<p>' + esc(bits.join(' ')) + '</p>' +
+      (bf && bf.sister ? '<p><a href="/building/' + bf.sister[0] + '">' + esc(bf.sister[1]) + ' \u2192</a></p>' : '') + '</div>';
   }
   const facts = [];
+  if (bf && bf.aka) facts.push(['Also called', esc(bf.aka)]);
   if (hood)                 facts.push(['Neighborhood', hood]);
   facts.push(['Property type', isTownhomes ? 'Townhome' : 'Condo']);
   if (p.year_built != null) facts.push(['Built', String(p.year_built)]);
   if (p.unit_count != null) facts.push([countWordPl, intc(p.unit_count)]);
-  const factGrid = '<div class="fact-grid" style="margin-top:40px;">' +
+  if (bf) [['Stories', bf.stories], ['Architect', bf.architect], ['Developer', bf.developer], ['Interiors', bf.interiors]]
+    .forEach(function (f) { if (f[1]) facts.push([f[0], esc(f[1])]); });
+  const factSources = bf ? '<p class="rs-note" style="margin-top:18px">Building details from ' + bf.sources.map(function (s) {
+    return '<a href="' + esc(s[1]) + '" rel="noopener" target="_blank" style="color:#C2410C">' + esc(s[0]) + '</a>'; }).join(' and ') + '. Unit counts and sales are from our own record.</p>' : '';
+  const factGrid ='<div class="fact-grid" style="margin-top:40px;">' +
     facts.map(function (f) { return '<div class="fact"><div class="fact-label">' + f[0] + '</div><div class="fact-val">' + f[1] + '</div></div>'; }).join('') +
     '</div>';
   const aboutSection =
     '<section class="section" id="about"><div class="wrap">' +
     '<div class="section-head"><div class="section-kicker">About</div>' +
     '<h2 class="section-title">About <em>' + name + '</em></h2></div>' +
-    aboutBody + factGrid + '</div></section>';
+    aboutBody + factGrid + factSources + '</div></section>';
 
   /* AMENITIES */
-  const feats = Array.isArray(p.features) ? p.features.filter(Boolean) : [];
+  let feats = Array.isArray(p.features) ? p.features.filter(Boolean) : [];
+  if (!feats.length && bf) feats = bf.amenities;
   let amenitiesSection = '';
   if (feats.length) {
     const chips = feats.map(function (f) { return '<span class="amenity-chip">' + esc(f) + '</span>'; }).join('');
@@ -8847,9 +8921,12 @@ function renderBuilding(p) {
      now leads with the phrase and unit pages lead with their address. buildings.seo_title is no longer used here:
      the 7 rows that set one were "<address> | <brand>", which drops the phrase. */
   const forSale = (isTownhomes ? ' Townhomes' : ' Condos') + ' for Sale';
-  let seoTitle0 = p.name + forSale + ' & Off-Market \u00b7 ' + mkBrand;
-  if (seoTitle0.length > 70) seoTitle0 = p.name + forSale + ' & Off-Market';
-  if (seoTitle0.length > 70) seoTitle0 = p.name + forSale;
+  /* The Crescent is searched as "Crescent Nob Hill" (24 Dec 2026): that one title leads with it. The other titles changed on
+     10 Dec and are left alone while Search Console measures them. */
+  const titleName = p.slug === 'the-crescent' ? BUILDING_FACTS['the-crescent'].aka : p.name;
+  let seoTitle0 = titleName + forSale + ' & Off-Market \u00b7 ' + mkBrand;
+  if (seoTitle0.length > 70) seoTitle0 = titleName + forSale + ' & Off-Market';
+  if (seoTitle0.length > 70) seoTitle0 = titleName + forSale;
   const title = esc(seoTitle0);
   const descPlain = (seo.description ? seo.description.replace(/\s*$/, '') + ' Off-market units at ' + p.name + ' for members of The ' + mkRegion + ' List.' : '') ||
     (p.name + ' \u2014 ' + (p.unit_count != null ? intc(p.unit_count) + ' ' + countWord + 's' : (isTownhomes ? 'townhomes' : 'condominiums')) +
@@ -8882,6 +8959,11 @@ function renderBuilding(p) {
     : '';
   let ldObj = p.json_ld ? JSON.parse(JSON.stringify(p.json_ld)) : null;
   if (ldObj && Array.isArray(ldObj['@graph'])) {
+    if (bf) ldObj['@graph'].forEach(function (g) {
+      if (!g || g['@type'] !== 'ApartmentComplex') return;
+      if (bf.aka && !bf.sister) g.alternateName = bf.aka;
+      g.amenityFeature = bf.amenities.map(function (x) { return { '@type': 'LocationFeatureSpecification', name: x, value: true }; });
+    });
     if (!conf.hubPages) {
       ldObj['@graph'].forEach(function (g) {
         if (g && g['@type'] === 'BreadcrumbList') g.itemListElement = [
@@ -8990,7 +9072,7 @@ function renderBuilding(p) {
     '<section class="hero"><div class="wrap"><div class="hero-head"><div>' +
     (hood ? '<div class="hero-kicker">' + hood + '</div>' : '') +
     '<h1>' + name + '<em>.</em></h1>' +
-    (addr ? '<div class="hero-addr">' + addr + '</div>' : '') +
+    (addr ? '<div class="hero-addr">' + addr + (bf && bf.aka ? ' \u00b7 ' + (bf.sister ? 'part of ' : 'also called ') + esc(bf.aka) : '') + '</div>' : '') +
     heroStats +
     heroCta +
     '</div><div class="hero-img-wrap">' +
@@ -9344,9 +9426,9 @@ const CSS = `
   .prose li { margin-bottom: 10px; color: #22262f; }
   .prose strong { color: #22262f; font-weight: 500; }
   .fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 24px; margin-top: 12px; }
-  .fact { border-left: 2px solid #C2410C; padding: 4px 0 4px 18px; }
-  .fact-label { font-family: var(--ff-mono); font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: #5d6575; margin-bottom: 8px; }
-  .fact-val { font-family: var(--ff-display); font-style: italic; font-weight: 500; font-size: 24px; color: #22262f; }
+  .fact { border-top: 1px solid #d5dbe5; padding: 14px 0 0; }
+  .fact-label { font-family: var(--ff-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #5d6575; margin-bottom: 6px; }
+  .fact-val { font-family: var(--ff-display); font-weight: 500; font-size: 20px; line-height: 1.3; color: #22262f; }
   .amenity-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
   .amenity-chip { background: rgba(34,38,47,0.048); border: 1px solid rgba(34,38,47,0.112); color: #22262f; padding: 8px 16px; border-radius: 999px; font-size: 13px; }
   .dossier-section { background: #ffffff; padding: 72px 0; border-bottom: 1px solid rgba(34,38,47,0.112); }
