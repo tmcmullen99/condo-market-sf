@@ -4014,7 +4014,7 @@ const __PAGE_VER = 'p2-om' + OM_VER + '-i' + INTENT_VER + '-' + (function (fs) {
   let h = 5381;
   fs.forEach(function (f) { const s = f.toString(); for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) | 0; });
   return (h >>> 0).toString(36);
-})([handleRequest, renderNeighborhoodDetail, renderBuilding, buildingOffMarketSection, renderOffMarket, buildingFacts, floorPlansSection, renderUnitPage]);
+})([handleRequest, newestPerHome, renderNeighborhoodDetail, renderBuilding, buildingOffMarketSection, renderOffMarket, buildingFacts, floorPlansSection, renderUnitPage]);
 const __PAGE_TRACK = /^(utm_[a-z_]+|via|e|fbclid|gclid|msclkid|mc_cid|mc_eid|ref)$/i;
 const __PAGE_RULES = [
   /^\/$/, /^\/buildings\/$/, /^\/intelligence\/$/,
@@ -5747,7 +5747,7 @@ async function renderNeighborhoodDetail(mk, rawSlug) {
   const nLive = allHere.length;
   const hoodListings = allHere.slice(0, 12);
   const newest = blds.filter(function (b) { return Number(b.year_built) >= 2005 && b.slug; }).sort(function (a, b) { return Number(b.year_built) - Number(a.year_built); })[0];
-  const saleSentence = (nLive ? intc(nLive) + ' condominium' + (nLive === 1 ? ' is' : 's are') + ' for sale in ' + hoodFull + ' today. ' : 'No condominium in ' + hoodFull + ' is listed for sale today, and every unit here can still receive a written offer. ') +
+  const saleSentence = (nLive ? intc(nLive) + ' condominium' + (nLive === 1 ? '' : 's') + ' for sale in ' + hoodFull + ' on our list today. ' : 'We have no condominium listed for sale in ' + hoodFull + ' today, and every unit here can still receive a written offer. ') +
     (newest ? 'The newest catalogued building is ' + newest.display_name + ', built in ' + newest.year_built + '.' : '');
   const listBlock = hoodListings.length ? '<section><h2>' + esc(hoodFull) + ' condos for sale now</h2><table><thead><tr><th>Address</th><th class="num">Beds</th><th class="num">Sq ft</th><th class="num">Asking</th></tr></thead><tbody>' +
     hoodListings.map(function (l) { return '<tr><td><a href="' + base + '/listing/' + esc(l.mls) + '">' + esc(l.unit_address || l.building_name || l.mls) + '</a></td><td class="num">' + (l.beds != null ? l.beds : '\u2014') + '</td><td class="num">' + (l.sqft ? intc(l.sqft) : '\u2014') + '</td><td class="num">' + (money(l.price) || '\u2014') + '</td></tr>'; }).join('') +
@@ -8129,11 +8129,19 @@ async function offmarketCached(mk) {
   if (v.length) OM_CACHE[mk.tag] = { t: Date.now(), v: v };
   return v;
 }
+/* A home relisted at a new price can leave its old listing live beside the new one (24 Dec 2026: 10 homes, 11 stale rows).
+   Keep the most recently listed row for each address that carries a unit; anything without a unit is left alone. */
+function newestPerHome(rows) {
+  const key = function (l) { return l && l.unit && l.unit_address ? String(l.unit_address).toLowerCase().replace(/[^a-z0-9]+/g, '') : ''; };
+  const best = {};
+  rows.forEach(function (l) { const k = key(l); if (k && (!best[k] || String(l.listed_at || '') > String(best[k].listed_at || ''))) best[k] = l; });
+  return rows.filter(function (l) { const k = key(l); return !k || best[k] === l; });
+}
 async function activeListingsCached(mk) {
   const hit = AL_CACHE[mk.tag];
   if (hit && Date.now() - hit.t < 600000) return hit.v;
   const p = await callReportRpc('active_listings_page', { p_market_slug: mk.slug });
-  const v = (p && Array.isArray(p.listings)) ? p.listings : [];
+  const v = newestPerHome((p && Array.isArray(p.listings)) ? p.listings : []);
   if (v.length) AL_CACHE[mk.tag] = { t: Date.now(), v: v };
   return v;
 }
